@@ -1,0 +1,15 @@
+{
+  "version": "9.0.27",
+  "start": "docker compose -f docker-compose.yml -f ../mail/docker-compose.yml up -d --build --wait --quiet-pull",
+  "stop": "docker compose -f docker-compose.yml -f ../mail/docker-compose.yml down -v",
+  "run": "node \"$CHECK\"",
+  "checks": [
+    {
+      "file": "checks.ts"
+    }
+  ],
+  "new_every_time": [
+    "\\bMO\\d+",
+    "\\d{4}-\\d\\d-\\d\\d[T ][\\d:.]+(Z|\\+00)?"
+  ]
+}

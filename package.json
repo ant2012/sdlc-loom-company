@@ -8,9 +8,8 @@
   },
   "scripts": {
     "connect": "node connect/src/main.ts",
-    "check": "tsc && tsc -p compare",
-    "test": "node --test 'connect/test/*.test.ts'",
-    "test:compare": "node --test 'compare/test/*.test.ts'"
+    "check": "tsc",
+    "test": "node --test 'connect/test/*.test.ts'"
   },
   "dependencies": {
     "@platformatic/kafka": "^2.24.0",

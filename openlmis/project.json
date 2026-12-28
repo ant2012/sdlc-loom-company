@@ -1,0 +1,31 @@
+{
+  "version": "3.18.0",
+  "start": "./start.sh",
+  "stop": "./start.sh stop",
+  "run": "node \"$CHECK\"",
+  "timeout_seconds": 2400,
+  "checks": [
+    {
+      "file": "checks.ts"
+    },
+    {
+      "file": "checks-requests.ts"
+    },
+    {
+      "file": "checks-starting.ts"
+    },
+    {
+      "file": "checks-shipping.ts"
+    },
+    {
+      "file": "checks-receiving.ts"
+    },
+    {
+      "file": "checks-empty.ts"
+    }
+  ],
+  "new_every_time": [
+    "[0-9a-f]{8}-[0-9a-f-]{27}",
+    "\\d{4}-\\d\\d-\\d\\d([T ][\\d:.]+(Z|\\+00)?)?"
+  ]
+}

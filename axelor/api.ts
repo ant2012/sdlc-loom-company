@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 
 export const BASE = process.env.AXELOR_URL ?? 'http://127.0.0.1:8089'
-const DATABASE = process.env.AXELOR_DATABASE ?? 'loom-axelor-db-1'
+const DATABASE = process.env.AXELOR_DATABASE ?? `${process.env.COMPOSE_PROJECT_NAME ?? 'loom-axelor'}-db-1`
 export const ORDER = 'com.axelor.apps.production.db.ManufOrder'
 
 export type Answer = { status: number; body: any }

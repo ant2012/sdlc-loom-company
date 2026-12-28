@@ -1,4 +1,5 @@
-# Axelor Open Suite 9.0.27 with its demo data, on http://127.0.0.1:8089 (admin / admin). Needs 4 GB of memory.
+# Axelor Open Suite with its demo data, on http://127.0.0.1:8089 (admin / admin). Needs 4 GB of memory.
+# VERSION is the release. Otherwise it is the one that the company runs.
 name: loom-axelor
 services:
   db:
@@ -6,7 +7,8 @@ services:
     environment: { POSTGRES_USER: axelor, POSTGRES_PASSWORD: axelor, POSTGRES_DB: axelor }
     healthcheck: { test: [CMD, pg_isready, -U, axelor], interval: 3s, retries: 20 }
   axelor:
-    build: .
+    image: "loom-axelor:${VERSION:-9.0.27}"
+    build: { context: ., args: { VERSION: "${VERSION:-9.0.27}" } }
     depends_on: { db: { condition: service_healthy } }
     ports: ["127.0.0.1:8089:8080"]
     environment:
@@ -21,3 +23,9 @@ services:
       LOG_LEVEL: INFO
       JAVA_XMX: ${AXELOR_MEMORY:-3g}
       TZ: UTC
+    # Ready when it answers and the demo data is there, which comes last.
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS -o /dev/null http://127.0.0.1:8080/ && [ \"$$(psql -qAt -c 'select count(*) from production_bill_of_material_line')\" -gt 0 ]"]
+      interval: 5s
+      timeout: 10s
+      retries: 120
