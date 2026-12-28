@@ -1,8 +1,8 @@
 # Compare statements
 
-Runs business scenarios on two versions of a system, and says which statements of [Loom](../loom/README.md) come out differently. It uses no model.
+Runs business scenarios on two versions of a system, and says which statements of [Loom](https://github.com/ant2012/sdlc-loom-prototype) come out differently. It uses no model.
 
-It is set up for Solidus, the online shop of the [invented company](../company/README.md). It is not a product. What matters is the [strategy behind it](#why-every-system-needs-this).
+It is set up for Solidus, the online shop of the [invented company](../README.md). It is not a product. What matters is the [strategy behind it](#why-every-system-needs-this).
 
 ## Why every system needs this
 
@@ -69,7 +69,7 @@ It ends with 0 if every statement has an answer, also if some are different: whe
 
 ## Add a check
 
-The [prove skill](../loom/plugin/skills/prove/SKILL.md) lets an agent write the checks, run this program, and record the evidence in Loom.
+The [prove skill](https://github.com/ant2012/sdlc-loom-prototype/blob/main/loom/plugin/skills/prove/SKILL.md) lets an agent write the checks, run this program, and record the evidence in Loom.
 
 A check is any program that prints one line for each case. Everything else it prints is ignored.
 
@@ -126,8 +126,10 @@ Five real changes. Each ran with the legacy promotions and without them.
 
 ## Tests
 
+In the folder above:
+
 ```sh
-npm ci --prefix ../loom   # for the type check
+npm ci                  # for the type check
 npm run check
-npm test                  # needs Docker
+npm run test:compare    # needs Docker
 ```

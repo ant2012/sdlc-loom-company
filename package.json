@@ -1,5 +1,5 @@
 {
-  "name": "company",
+  "name": "sdlc-loom-company",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -8,8 +8,9 @@
   },
   "scripts": {
     "connect": "node connect/src/main.ts",
-    "check": "tsc",
-    "test": "node --test 'connect/test/*.test.ts'"
+    "check": "tsc && tsc -p compare",
+    "test": "node --test 'connect/test/*.test.ts'",
+    "test:compare": "node --test 'compare/test/*.test.ts'"
   },
   "dependencies": {
     "@platformatic/kafka": "^2.24.0",

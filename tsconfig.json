@@ -1,5 +1,21 @@
 {
-  "extends": "../loom/tsconfig.json",
-  "compilerOptions": { "paths": {} },
-  "include": ["axelor", "connect", "openlmis/*.ts", "solidus"]
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "types": [
+      "node"
+    ],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "noUnusedLocals": true
+  },
+  "include": [
+    "axelor",
+    "connect",
+    "openlmis/*.ts",
+    "solidus"
+  ]
 }

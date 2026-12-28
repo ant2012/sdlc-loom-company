@@ -35,7 +35,7 @@ flowchart LR
 
 ## Run it
 
-Start the [systems](../README.md#run-the-systems) and Kafka, then each connector in a terminal of its own, in the folder `company`:
+Start the [systems](../README.md#run-the-systems) and Kafka, then each connector in a terminal of its own, in the folder above:
 
 ```sh
 npm ci

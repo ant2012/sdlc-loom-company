@@ -1,6 +1,15 @@
-# The company
+# The company of the SDLC Loom prototype
 
-Loom describes a company whose work runs across three independent systems, two of them in Java. Then it is used to agree on something new: a connection between them.
+An invented company whose work runs across three independent systems. [Loom](https://github.com/ant2012/sdlc-loom-prototype) describes what they do, and is used to agree on what changes. This repository holds everything that the company runs or builds itself, and that is not Loom:
+
+| Folder | What is in it |
+| --- | --- |
+| [connect](connect/README.md) | The connectors between the systems, with Kafka between them |
+| `openlmis`, `axelor`, `solidus` | How each system is started in Docker, and the checks of what Loom says about it |
+| `mail` | A mail server that keeps every message, and sends nothing |
+| [compare](compare/README.md) | Shows which statements come out differently in a new version of Solidus |
+
+What this showed about Loom is told [there](https://github.com/ant2012/sdlc-loom-prototype/blob/main/docs/results.md).
 
 **The company is invented**, and so are its people, teams, and products. They are marked "(fictional)". So are all approvals. The systems are real open-source software, and what Loom says about them is taken from their code.
 
@@ -45,27 +54,6 @@ flowchart LR
   making -- "Goods finished or taken back" --> clinics
 ```
 
-## Results
-
-| Question | Result |
-| --- | --- |
-| Can an agent describe a process that crosses several services? | Yes. The supply of clinics runs through four services of OpenLMIS, and became 16 scenarios. |
-| Are the faults it claims real? | All that were tried: 18 of 25 in OpenLMIS, and 6 of 6 in Axelor. Two of them had to be worded more exactly. Seven were not tried. |
-| Can several departments agree on a connection in Loom? | It was proposed as eight scenarios and three contracts. Loom named the six people from three departments who have to approve, and the eight existing scenarios to look at again. The people are invented, so this shows that the rules work, not that real people would agree. |
-| Does what was built do what was agreed? | Yes. Every statement was seen on the running systems or in an automatic test. One had to be corrected first, see below. |
-
-What the connection showed about Loom:
-
-- **Questions come up before anything is built.** Loom asks about every case that leaves the normal way. So it was settled in the proposal what happens when an order is resumed, when the planner cancelled the production order before, or when a system refuses.
-- **Building still finds cases that nobody thought of.** There were two: a planner who puts several production orders together, and a system that fails again and again at one message. They became a second proposal.
-- **Building also shows what was agreed wrongly.** "Make urgent requests of clinics first" (PP-480) says that urgent production orders get the highest priority, and that the planner sees them at the top of the list. Everyone approved it, and nobody had looked at the list. The priority works, but Axelor sorts by number and only shows these orders in red. This was not settled in the code: a second proposal, PP-497, asked whether red is enough. It is, so the words were corrected.
-- **Agreed words can leave too much open.** "Order cool bags before they run out" (PP-483) was approved without saying how many to order, or how anyone knows that bags have arrived. The shop knows nothing of orders to a supplier. The program was built with one answer to each, and a second proposal, PP-499, got them agreed.
-- **Looking first helps.** After these two, the skill that writes proposals was changed: it looks at what the software really does before it promises anything. The next one, "Tell a clinic when it gets less than it asked for" (PP-501), was written that way. Running OpenLMIS showed that nobody is told when a depot sends less, and that a program needs the rights of an administrator to look up an email address. It was built as agreed, without a second proposal. One case is a good sign, and no proof.
-- **Looking before the approval finds more.** "Book finished goods for clinics by batch" (PP-490) was tried on the real systems while it was still open. It promised that the shop would keep the number, and the shop has no place for it. It was corrected before anyone approved it, and what was built then worked as agreed.
-- **A test with stand-ins proves less than it seems.** SC-431 says that a message is set aside when a system fails at it eight times. That was tested with a made-up system, and counted as seen for all connectors. Tried with the real Axelor and an error put in between, the production connector waited forever, and held up all other orders. It is corrected, and the checks now try this with each system. Loom now [keeps the two apart](../docs/model.md#evidence): a scenario is fully proven only when every statement was seen on the real systems. Another one was the other way round: SC-429 said that OpenLMIS refuses goods that the program does not supply to the depot. It takes them, so PP-505 corrected the words. Six statements about emails to clinics also rested on stand-ins. Tried on the real OpenLMIS, all six were right.
-- **Reading the code is not enough for figures.** How a clinic starts a request, and how the depot ships, was only read in the code. All of it was then tried on the real OpenLMIS. Shipping is as described. In a new request, two figures are not what Loom said: the lost quantity includes what was received and used, and boxes and syringes that arrived are missing, because the clinic asks for a kind and the depot sends a brand. One new case turned up as well: a report cannot be approved while the depot ships inside OpenLMIS. PP-508 proposes to correct the words, and `checks-starting.ts` checks what it says.
-- **One fault in Loom was found.** After an agent cleared the last problem of a proposal that everyone had approved, nobody could finish it. The page now offers to [approve once more](../docs/rules.md).
-
 ## Why these systems
 
 - **OpenLMIS** is made of services that call each other, and is used by real health programs. One process crosses several services, so it shows what Loom does with that.
@@ -92,7 +80,7 @@ This shaped the connection. "Request approved" is sent only once the approval is
 
 ## Rules for a fair test
 
-The [rules for Solidus](../README.md#rules-for-a-fair-test) apply. The tests and changelogs of OpenLMIS were removed before reading.
+The [rules of the prototype](https://github.com/ant2012/sdlc-loom-prototype#rules-for-a-fair-test) apply. The tests and changelogs of OpenLMIS were removed before reading.
 
 One thing weakens the test: while choosing the system, the agent saw the titles of about 25 later changes to requests. They cannot count as a blind test of what it finds.
 
@@ -136,8 +124,9 @@ The programs need Node 24.6 or later. Run `npm ci` first.
 | `node connect/checks-beside.ts shopping` | Placing an order is the same beside the connection | Solidus, Axelor, Kafka |
 | `node connect/checks-beside.ts supplying` | Requests and orders are the same beside the connection | OpenLMIS, Kafka |
 | `npm test` | The connectors alone | Nothing |
+| `npm run test:compare` | The program that compares two versions | Docker |
 
-Each prints what it saw, and fails if a case is not as described. `checks-beside.ts` runs the other checks twice, with the connectors stopped and running, and compares what they saw. For syringes, set `CHECK_PRODUCT=EQPT-0002` for the checks of Axelor, `checks-shop.ts` and `checks-clinics.ts`. Run checks that use Axelor one after the other: together they change the same parts, and Axelor refuses one of them. Only `npm test` runs in CI, because the systems are too large for it.
+Each prints what it saw, and fails if a case is not as described. `checks-beside.ts` runs the other checks twice, with the connectors stopped and running, and compares what they saw. For syringes, set `CHECK_PRODUCT=EQPT-0002` for the checks of Axelor, `checks-shop.ts` and `checks-clinics.ts`. Run checks that use Axelor one after the other: together they change the same parts, and Axelor refuses one of them. Only the last two run in CI, because the systems are too large for it.
 
 ## What was seen, and with what
 
@@ -168,3 +157,11 @@ So that every page of Loom has something to show, some of what it holds is made 
 To see what waits for someone, choose who you are at the bottom left. Nora Feld has the most to do.
 
 The numbers above are from before these examples.
+
+## History and license
+
+This was a part of the [prototype](https://github.com/ant2012/sdlc-loom-prototype) until 28 December 2026, and the history came with it. Evidence in Loom from before that day links to the files there.
+
+It is under the [MIT license](LICENSE). OpenLMIS, Axelor, Solidus, and all libraries keep their own licenses. None of them is copied here.
+
+`main` changes only through pull requests that pass [CI](.github/workflows/ci.yml): types, tests, links, and diagrams.
