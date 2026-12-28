@@ -121,12 +121,12 @@ Tried on 28 December 2026:
 | Versions | Result |
 | --- | --- |
 | Axelor 9.0.22 and 9.0.27 | All 42 statements are the same |
-| OpenLMIS 3.18.0 and 3.19.2 | Of 84 statements, 81 are the same and 3 came out differently |
+| OpenLMIS 3.18.0 and 3.19.2 | Of 84 statements, 83 are the same and 1 came out differently. 4 cases are much slower |
 
 **OpenLMIS 3.19.2 has two changes that people would notice:**
 
 - A shipment with zero of everything is now accepted, and the order counts as shipped (SC-386 V5). Before, it was refused.
-- Long requests are much slower. Loom has no statement about this, and the comparison does not look at time. It showed up because `checks.ts` ran into its time limit. A request for Essential Meds has 1,003 products in the demo data of both versions:
+- Long requests are much slower. Loom has no statement about this, but the comparison lists the four cases that use such a request (SC-374 V6 and SC-377 V6). A request for Essential Meds has 1,003 products in the demo data of both versions:
 
 | Step, on the same computer | 3.18.0 | 3.19.2 |
 | --- | --- | --- |
@@ -137,7 +137,7 @@ Tried on 28 December 2026:
 
 The time goes into writing the history of the request. The library for that, JaVers, went from 3.11.6 to 5.13.2, which is the likely cause. Requests with 13 products take less than two seconds a step in both versions.
 
-The other two differences are still as described. For SC-374 V13, another of two batches was counted. For SC-388 V11, one of two people who confirm at the same moment still gets an error, with another text.
+Two more statements can look different from run to run, and are still as described. For SC-374 V13, either of two batches is counted. For SC-388 V11, one of two people who confirm at the same moment gets an error, and its text changes.
 
 The checks take about 20 minutes longer on 3.19.2, so `openlmis/project.json` gives each of them 40 minutes.
 
