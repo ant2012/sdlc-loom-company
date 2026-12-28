@@ -24,6 +24,8 @@ if ActiveRecord::Base.connection.tables.exclude?('spree_orders')
   staff.update_columns(spree_api_key: 'connector')
   # The first two are made by the company. The third is bought.
   { 'BOX-1' => 'Safety box', 'SYR-5' => 'Syringe 5 ml', 'BAG-1' => 'Cool bag' }.each do |sku, name|
-    create(:product, name: name, price: 20, sku: sku).master.stock_items.first.update_columns(count_on_hand: 50)
+    # What the company makes can be ordered without stock, because the factory makes the rest (PP-491).
+    create(:product, name: name, price: 20, sku: sku).master.stock_items.first.update_columns(count_on_hand: 50, backorderable: sku != 'BAG-1')
   end
 end
+require_relative 'ready'

@@ -53,7 +53,7 @@ const openLmis = () => new OpenLmis(env('OPENLMIS_URL', 'http://127.0.0.1:8088')
 const addresses = (): Record<string, string> => JSON.parse(readFileSync(env('CLINIC_ADDRESSES', `${import.meta.dirname}/../addresses.json`), 'utf8'))
 
 const connectors: Record<string, (memory: Memory) => Connector> = {
-  shop: (memory) => shopConnector(shop(), memory, products(), since()),
+  shop: (memory) => shopConnector(shop(), memory, products(), since(), undefined, mail('shop@example.com')),
   production: (memory) => productionConnector(new Axelor(env('AXELOR_URL', 'http://127.0.0.1:8089'), env('AXELOR_USER', 'admin'), env('AXELOR_PASSWORD', 'admin'), env('AXELOR_CANCEL_REASON', 'Sale order modified')), memory),
   clinics: (memory) => clinicConnector(openLmis(), memory, products(), since()),
   less: (memory) => clinicMessages(openLmis(), memory, products().flatMap((p) => p.clinics?.asked ?? []), since(),

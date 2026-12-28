@@ -18,9 +18,12 @@ const reason = { cancelReason: { id: id('select min(id) from base_cancel_reason'
 
 // Enough parts in the factory, and enough goods in the shop.
 for (const [part] of sql(`select distinct l.product from production_bill_of_material_line l join base_product p on p.default_bill_of_material = l.bill_of_material_parent where p.code in ('EQPT-0004', 'EQPT-0002')`)) await setStock(screen, Number(part), 1000)
-const { id: item } = (await call('GET', 'variants?q[sku_eq]=' + PIECE)).variants[0].stock_items[0]
+const { id: item, backorderable } = (await call('GET', 'variants?q[sku_eq]=' + PIECE)).variants[0].stock_items[0]
+/** Whether the shop may sell more than it has. */
+const sellMore = (may: boolean) => staff(`Spree::StockItem.find(${item}).update!(backorderable: ${may})`)
 const setShopStock = async (wanted: number) => call('POST', 'stock_locations/1/stock_movements', { stock_movement: { stock_item_id: item, quantity: wanted - await stock(PIECE) } })
 await setShopStock(100)
+sellMore(false)
 
 const factory = await gateway(AXELOR)
 const shop = await gateway(SHOP)
@@ -163,11 +166,11 @@ await setShopStock(1)
 await press(extra!.id, 'cancel', reason)
 const stuck = await until(() => aside('shop'), (list) => list.length > 0)
 check('SC-430 V2', 'one left of three', stuck.length === 1 && await stock(PIECE) === 1, { stuck, shop: await stock(PIECE) })
-staff(`Spree::StockItem.find(${item}).update!(backorderable: true)`)
+sellMore(true)
 retry('shop')
 check('SC-430 V3', 'the shop may sell more than it has, tried again', await inShop(-2) === -2 && (await until(() => aside('shop'), (l) => l.length === 0)).length === 0, { shop: await stock(PIECE), aside: aside('shop') })
 await setShopStock(100)
-staff(`Spree::StockItem.find(${item}).update!(backorderable: false)`)
+sellMore(false)
 
 // Trouble
 
@@ -261,6 +264,7 @@ check('SC-431 V3', 'every message a second time', all() === orders && await stoc
 check('SC-431 outcome', 'after all of this', all() === orders && aside('shop').length === 0 && aside('production').length === 0, { aside: [...aside('shop'), ...aside('production')] })
 
 await stopAll()
+sellMore(backorderable)
 factory.close()
 shop.close()
 finish()

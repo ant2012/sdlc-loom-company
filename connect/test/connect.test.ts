@@ -33,6 +33,15 @@ class FakeShop implements Shop {
   async order(number: string) { this.asked.push(number); return this.orders.get(number)! }
   async stockOf() { return { item: 1, place: 1 } }
   async countEntries(_: unknown, __: string, quantity: number) { return this.entries.filter((e) => e === quantity).length }
+  /** What the order says about a day, as the shop would work it out. */
+  waits = true
+  days: Record<string, Record<string, string | null>> = {}
+  async setDays(number: string, days: Record<string, string | null>) {
+    this.days[number] = days
+    const all = Object.values(days)
+    return this.waits ? { day: all.length && all.every((d) => d) ? (all as string[]).sort().at(-1)! : null, says: 'a day' } : null
+  }
+  async emailOf(number: string) { return `${number}@example.com` }
   async addEntry(_: unknown, quantity: number) {
     const next = this.next
     this.next = undefined
@@ -65,6 +74,8 @@ class FakeFactory implements Factory {
   }
   async plan(id: number) { this.#get(id).state = 'planned'; this.log.push('plan') }
   async cancel(id: number) { Object.assign(this.#get(id), { state: 'cancelled', cancelledByUs: true }); this.log.push('cancel') }
+  changed: { id: number; mark: string; changed: string }[] = []
+  async changedSince() { return this.changed }
   async finishedSince() { return this.finished }
   #get(id: number) { return this.orders.find((o) => o.id === id)! }
   planned() { return this.orders.filter((o) => o.state === 'planned').map((o) => o.quantity) }
@@ -333,4 +344,50 @@ test('goods are booked by batch, and those without a number as before', async ()
   assert.deepEqual(clinics.entries, [{ document: 'MO1/1', packs: 3, batch: 'B1' }, { document: 'MO1/2', packs: 2, batch: 'B2' }, { document: 'MO1/3', packs: 4 }, { document: 'MO1/1', packs: -3, batch: 'B1' }])
   await pass(connector, memory, topics.goods, { ...sent[0]!.message, batch: '', at: at(3) })
   assert.equal(memory.asides().length, 1, 'an empty number is a mistake')
+})
+
+test('production tells the last planned day of each product, and only news', async () => {
+  const [factory, memory, { sent, publish }] = [new FakeFactory(), new Memory(), outbox()]
+  const connector = productionConnector(factory, memory)
+  const order = (id: number, product: string, state: ProductionOrder['state'], more: Partial<ProductionOrder> = {}) => ({ id, mark: `shop/R1/${product}/${id}`, product, quantity: 1, state, cancelledByUs: false, ...more })
+  const says = async (change: number, ...orders: ProductionOrder[]) => {
+    factory.orders = orders
+    factory.changed = [{ id: 1, mark: 'shop/R1/P-BOX/1', changed: at(change) }]
+    await connector.look(publish)
+    return sent.splice(0).map((m) => [m.topic, m.key, m.message.days])
+  }
+  const told = (days: object) => [[topics.plans, 'R1', days]]
+  assert.deepEqual(await says(1, order(1, 'P-BOX', 'planned', { day: '2026-01-08' }), order(2, 'P-BOX', 'started', { day: '2026-01-09' }), order(3, 'P-SYR', 'planned', { day: '2026-01-05' })), told({ 'P-BOX': '2026-01-09', 'P-SYR': '2026-01-05' }))
+  assert.deepEqual(await says(2, order(1, 'P-BOX', 'planned', { day: '2026-01-08' }), order(2, 'P-BOX', 'started', { day: '2026-01-09' }), order(3, 'P-SYR', 'planned', { day: '2026-01-05' })), [], 'nothing new')
+  assert.deepEqual(await says(3, order(1, 'P-BOX', 'cancelled', { day: '2026-01-08' }), order(2, 'P-BOX', 'started', { day: '2026-01-09' })), told({ 'P-BOX': null }), 'the planner cancelled one')
+  assert.deepEqual(await says(4, order(1, 'P-BOX', 'cancelled', { cancelledByUs: true }), order(2, 'P-BOX', 'finished', { day: '2026-01-09' })), told({}), 'nothing is left to make')
+})
+
+test('an order shows its day, and the customer gets an email only if it is later', async () => {
+  const [shop, memory] = [new FakeShop(), new Memory()]
+  const mails: string[] = []
+  let silent = false
+  const connector = shopConnector(shop, memory, products, day(1), () => day(2), async (to) => {
+    if (silent) { silent = false; throw new NoAnswer('no mail server') }
+    mails.push(to)
+  })
+  const plan = async (when: number, days: Record<string, string | null>) => {
+    assert.equal(await receive(connector, memory, { topic: topics.plans, key: 'R1', message: { for: { from: 'shop', number: 'R1' }, days, at: at(when) } }, never, 0), true)
+    return mails.length
+  }
+  assert.equal(await plan(1, { 'P-BOX': '2026-01-08' }), 0)
+  assert.deepEqual(shop.days.R1, { BOX: '2026-01-08' })
+  assert.equal(await plan(3, { 'P-BOX': '2026-01-07' }), 0, 'earlier')
+  assert.equal(await plan(2, { 'P-BOX': '2026-01-20' }), 0, 'an older message')
+  assert.deepEqual(shop.days.R1, { BOX: '2026-01-07' })
+  silent = true
+  assert.equal(await plan(4, { 'P-BOX': '2026-01-09' }), 1, 'later, and the mail server did not answer at first')
+  assert.equal(await plan(4, { 'P-BOX': '2026-01-09' }), 1, 'the same again')
+  assert.equal(await plan(5, { 'P-BOX': null }), 1, 'not known')
+  assert.equal(await plan(6, { 'P-BOX': '2026-01-10' }), 2, 'later than the last one they saw')
+  shop.waits = false
+  assert.equal(await plan(7, {}), 2)
+  shop.waits = true
+  assert.equal(await plan(8, { 'P-BOX': '2026-01-30' }), 2, 'cancelled and resumed: there was no day before')
+  assert.deepEqual(mails, ['R1@example.com', 'R1@example.com'])
 })

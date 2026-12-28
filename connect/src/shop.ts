@@ -1,8 +1,10 @@
-// Beside Solidus: tells which of our products online orders need, and books finished goods into the stock of the shop.
+// Beside Solidus: tells which of our products online orders need, books finished goods into the stock of the shop,
+// and lets an order show when it is planned to be ready.
 import { tell, type Connector } from './connector.ts'
 import type { Memory } from './memory.ts'
-import { isGoods, topics, type Need } from './messages.ts'
+import { isGoods, isPlan, topics, type Need, type Plan } from './messages.ts'
 import type { Product } from './products.ts'
+import type { SendTo } from './less.ts'
 import { NoAnswer, Refused, StillFailing, ask, short } from './trouble.ts'
 
 export type ShopOrder = { number: string; updated: string }
@@ -16,16 +18,35 @@ export interface Shop {
   /** How many entries with exactly this quantity the stock record has. */
   countEntries(stock: ShopStock, code: string, quantity: number): Promise<number>
   addEntry(stock: ShopStock, quantity: number): Promise<void>
+  /** Gives an order the planned days by code. The shop answers what the order says now, or nothing if it waits for nothing. */
+  setDays(number: string, days: Record<string, string | null>): Promise<{ day: string | null; says: string } | null>
+  emailOf(number: string): Promise<string>
 }
 
 const DAYS = 30
 
-export function shopConnector(shop: Shop, memory: Memory, products: Product[], since: Date, today = () => new Date()): Connector {
+export function shopConnector(shop: Shop, memory: Memory, products: Product[], since: Date, today = () => new Date(), send: SendTo = async () => {}): Connector {
   const numberOf = new Map(products.flatMap((p) => (p.shop ? [[p.shop, p.number]] : [])))
   const codeOf = new Map(products.flatMap((p) => (p.shop ? [[p.number, p.shop]] : [])))
+
+  async function showDays(plan: Plan) {
+    const { number } = plan.for
+    const shown = memory.get<{ at: string; day?: string }>('shown', number)
+    if (shown && Date.parse(plan.at) < Date.parse(shown.at)) return
+    const days = Object.fromEntries(Object.entries(plan.days).flatMap(([product, day]) => (codeOf.has(product) ? [[codeOf.get(product)!, day]] : [])))
+    const ready = await shop.setDays(number, days)
+    // The email goes out before this is remembered: a stop in between sends it twice, and never not at all.
+    if (ready?.day && shown?.day && ready.day > shown.day) {
+      await send(await shop.emailOf(number), `Your order ${number} will be ready later`, `${ready.says}\n\nThis is later than we told you before. We are sorry.`)
+    }
+    // While no day is known, the last one that the customer saw still counts. An order that waits for nothing starts anew.
+    const day = ready ? ready.day ?? shown?.day : undefined
+    memory.set('shown', number, { at: plan.at, ...(day && { day }) })
+  }
+
   return {
     name: 'shop',
-    listens: [topics.goods],
+    listens: [topics.goods, topics.plans],
 
     async look(publish) {
       const oldest = new Date(today().getTime() - DAYS * 24 * 3600 * 1000)
@@ -43,7 +64,11 @@ export function shopConnector(shop: Shop, memory: Memory, products: Product[], s
       }
     },
 
-    async act(_topic, message) {
+    async act(topic, message) {
+      if (topic === topics.plans) {
+        if (!isPlan(message)) throw new Refused('The message cannot be understood.')
+        return message.for.from === 'shop' ? showDays(message) : undefined
+      }
       if (!isGoods(message)) throw new Refused('The message cannot be understood.')
       if (message.for.from !== 'shop') return
       const booked = memory.get<{ quantity: number; at: string }>('booked', message.id) ?? { quantity: 0, at: '' }
@@ -83,9 +108,9 @@ export class Solidus implements Shop {
     this.#key = key
   }
 
-  async #call(path: string, body?: unknown): Promise<any> {
+  async #call(path: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<any> {
     const answer = await ask(`${this.#base}/api/${path}`, {
-      method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+      method, headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
     })
     if (answer.status === 422 || answer.status === 404) throw new Refused(`Solidus refused ${path.split('?')[0]}: ${short(answer.body)}`)
     if (answer.status >= 500) throw new StillFailing(`Solidus failed at ${path.split('?')[0]}: ${answer.status}`)
@@ -107,6 +132,14 @@ export class Solidus implements Shop {
       updated: order.updated_at, cancelled: order.state === 'canceled',
       lines: order.line_items.map((line: any) => ({ code: line.variant.sku, quantity: line.quantity })),
     }
+  }
+
+  async setDays(number: string, days: Record<string, string | null>) {
+    return (await this.#call(`orders/${number}/planned_days`, { days }, 'PUT')).ready
+  }
+
+  async emailOf(number: string) {
+    return (await this.#call(`orders/${number}`)).email as string
   }
 
   async stockOf(code: string) {
