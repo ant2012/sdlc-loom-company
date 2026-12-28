@@ -98,6 +98,16 @@ All of them run in Docker, with their demo data or a few invented products, and 
 - Axelor takes 3 GB for itself. If Docker has less than 11 GB, start it next to OpenLMIS with `AXELOR_MEMORY=1400m`. The first start needs the most, because it adds the demo data. If Axelor stops afterwards, start it again: the data is there already.
 - OpenLMIS and Axelor are published for Intel processors only. So the first start builds images from their files for the processor of this computer. On an Apple computer, OpenLMIS then starts in about a minute and a half, and Axelor with its demo data in two minutes. Before, that took three and almost seven. The database, the gateway and other small parts of OpenLMIS still run as Intel programs.
 
+## Planned dates that can be kept
+
+Axelor plans each order as if it were the only one, also at night and at the weekend. For PP-491, which shows the planned day to customers, that is not good enough. `node axelor/planning.ts` changes the settings the way its screens do:
+
+- A machine makes one order after the other, and only in working hours.
+- A place where people work, such as the packing table, counts as a machine too. Otherwise, Axelor plans neither hours nor waiting for it.
+- The steps of people take the time that is entered. For syringes, they took none.
+
+It is part of PP-491, so run it for the company only once that is agreed. All other checks of Axelor come out the same with it.
+
 ## Compare two versions
 
 Before the company takes a new version of a system, it wants to know which statements come out differently. A [program of Loom](https://github.com/ant2012/sdlc-loom-prototype/blob/main/loom/plugin/compare/README.md) runs the checks on both versions. In this folder, with Loom next to it:
@@ -154,7 +164,10 @@ The programs need Node 24.6 or later. Run `npm ci` first.
 | `node openlmis/checks-receiving.ts` | A clinic confirms what arrived | OpenLMIS |
 | `node openlmis/checks-empty.ts` | Email when the depot has none left | OpenLMIS |
 | `node axelor/checks.ts` | Making products | Axelor, mail server |
+| `node axelor/checks-planning.ts` | Planned dates that can be kept (PP-491) | Axelor |
 | `node solidus/checks.ts` | Placing an online order | Solidus |
+| `node solidus/checks-orders.ts` | Customers who look at their orders | Solidus |
+| `node solidus/checks-delivery.ts` | How the items of an order are planned into shipments | Solidus |
 | `node connect/checks-shop.ts` | Connection of the online shop | Solidus, Axelor, Kafka |
 | `node connect/checks-clinics.ts` | Connection of the clinics | OpenLMIS, Axelor, Kafka |
 | `node connect/checks-cases.ts` | Rare cases of the connection, for safety boxes and syringes | Solidus, OpenLMIS, Axelor, Kafka |
