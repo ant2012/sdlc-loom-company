@@ -88,7 +88,7 @@ check('SC-385 V3', 'files go to a folder', family.order?.status === 'READY_TO_PA
 
 // The file server is up from here on.
 execFileSync('docker', ['compose', '-p', container('x').replace(/-x-1$/, ''), 'up', '-d', '--no-deps', 'ftp'], {
-  cwd: `${import.meta.dirname}/.distro`,
+  cwd: `${import.meta.dirname}/.distro/${process.env.VERSION ?? '3.18.0'}`,
   env: {
     ...process.env, LOOM_OPENLMIS: import.meta.dirname, OL_DHIS2_INTEGRATION: 'none',
     LOOM_NATIVE: process.arch === 'arm64' ? 'linux/arm64' : 'linux/amd64', COMPOSE_FILE: `docker-compose.yml:${import.meta.dirname}/small.yml`,
@@ -180,27 +180,31 @@ async function ship(orderId: string, lineItems: unknown[]) {
     stock: Object.fromEntries(Object.keys(after).filter((code) => after[code] !== before[code]).map((code) => [code, after[code] - before[code]])),
   }
 }
+/** Puts an order back to before it was shipped. The stock stays as it is. */
+const notShipped = (orderId: string) => sql(`
+  delete from fulfillment.proof_of_delivery_line_items where proofofdeliveryid in (select p.id from fulfillment.proofs_of_delivery p join fulfillment.shipments s on s.id = p.shipmentid where s.orderid = '${orderId}');
+  delete from fulfillment.proofs_of_delivery where shipmentid in (select id from fulfillment.shipments where orderid = '${orderId}');
+  delete from fulfillment.shipment_line_items where shipmentid in (select id from fulfillment.shipments where orderid = '${orderId}');
+  delete from fulfillment.shipments where orderid = '${orderId}';
+  update fulfillment.orders set status = 'ORDERED' where id = '${orderId}'`)
 const vaccines = (await makeOrder(depot, 'EPI', 'N003')).order!
 const nothing = await ship(vaccines.id, [line(vaccine, 0)])
 check('SC-386 V5', 'zero of everything', nothing.order === 'ORDERED', nothing)
+// The next cases need an open order, also where the one before was accepted.
+notShipped(vaccines.id)
 const tooMuch = await ship(vaccines.id, [line(vaccine, 100_000)])
 check('SC-386 V8', 'more than in stock', tooMuch.order === 'ORDERED' && Object.keys(tooMuch.stock).length === 0, tooMuch, true)
 const wrong = await ship(vaccines.id, [line('MRK-MEASLES-10-1234', 1)])
-check('SC-386 V7', 'a vaccine that nobody ordered', wrong.order === 'SHIPPED', wrong)
+check('SC-386 V7', 'a vaccine that nobody ordered', wrong.answer === '201' && wrong.order === 'SHIPPED', wrong)
 
 const second = (await makeOrder(depot, 'EPI', 'N008')).order!
 const ordered = sql(`select o.code, l.orderedquantity from fulfillment.order_line_items l join (select distinct id, code from referencedata.orderables) o on o.id = l.orderableid where l.orderid = '${second.id}' and o.code = 'rota1'`)
 const more = await ship(second.id, [line('MRK-ROTA-1-1234', Number(ordered[0][1]) + 7)])
-check('SC-386 V7', 'more than ordered', more.order === 'SHIPPED', { ordered, ...more })
+check('SC-386 V7', 'more than ordered', more.answer === '201' && more.order === 'SHIPPED', { ordered, ...more })
 // As if the answer of the stock part had got lost: the stock is reduced, and nothing else saved.
-sql(`
-  delete from fulfillment.proof_of_delivery_line_items where proofofdeliveryid in (select p.id from fulfillment.proofs_of_delivery p join fulfillment.shipments s on s.id = p.shipmentid where s.orderid = '${second.id}');
-  delete from fulfillment.proofs_of_delivery where shipmentid in (select id from fulfillment.shipments where orderid = '${second.id}');
-  delete from fulfillment.shipment_line_items where shipmentid in (select id from fulfillment.shipments where orderid = '${second.id}');
-  delete from fulfillment.shipments where orderid = '${second.id}';
-  update fulfillment.orders set status = 'ORDERED' where id = '${second.id}'`)
+notShipped(second.id)
 const twice = await ship(second.id, [line('MRK-ROTA-1-1234', Number(ordered[0][1]) + 7)])
-check('SC-386 V10', 'shipped again after a lost answer', twice.order === 'SHIPPED' && twice.stock['MRK-ROTA-1-1234'] === more.stock['MRK-ROTA-1-1234'], { first: more.stock, ...twice })
+check('SC-386 V10', 'shipped again after a lost answer', twice.answer === '201' && twice.order === 'SHIPPED' && twice.stock['MRK-ROTA-1-1234'] === more.stock['MRK-ROTA-1-1234'], { first: more.stock, ...twice })
 
 // Files from the warehouse system. In the demo data, the column for the product has a name that OpenLMIS does not take.
 sql(`update fulfillment.file_columns c set keypath = 'productCode', nested = 'lineItem' from fulfillment.file_templates t where t.id = c.filetemplateid and t.templatetype = 'SHIPMENT' and c.position = 2`)

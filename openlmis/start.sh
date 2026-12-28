@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Starts OpenLMIS 3.18.0 with its demo data on http://127.0.0.1:8088. Needs Docker with 6 GB of memory.
+# Starts OpenLMIS with its demo data on http://127.0.0.1:8088. Needs Docker with 6 GB of memory.
 #   ./start.sh          start, or continue
 #   ./start.sh stop     remove it, with its data
+# VERSION is the release. Otherwise it is the one that the company runs.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-distro="$here/.distro"
+VERSION=${VERSION:-3.18.0}
+distro="$here/.distro/$VERSION"
 export LOOM_OPENLMIS="$here" OL_DHIS2_INTEGRATION=none
 export COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-loom-openlmis}
 case $(uname -m) in arm64 | aarch64) export LOOM_NATIVE=linux/arm64 ;; *) export LOOM_NATIVE=linux/amd64 ;; esac
 
 if [ ! -d "$distro" ]; then
-  git -c advice.detachedHead=false clone --quiet --depth 1 --branch v3.18.0 https://github.com/OpenLMIS/openlmis-ref-distro.git "$distro"
+  git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v$VERSION" https://github.com/OpenLMIS/openlmis-ref-distro.git "$distro"
 fi
 # "nginx" is the gateway inside the network. SMS go nowhere.
 sed -e 's|^BASE_URL=.*|BASE_URL=http://nginx|' \

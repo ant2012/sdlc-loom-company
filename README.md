@@ -5,9 +5,8 @@ An invented company whose work runs across three independent systems. [Loom](htt
 | Folder | What is in it |
 | --- | --- |
 | [connect](connect/README.md) | The connectors between the systems, with Kafka between them |
-| `openlmis`, `axelor`, `solidus` | How each system is started in Docker, and the checks of what Loom says about it |
+| `openlmis`, `axelor`, `solidus` | How each system is started in Docker, the checks of what Loom says about it, and how to [compare two versions](#compare-two-versions) of it |
 | `mail` | A mail server that keeps every message, and sends nothing |
-| [compare](compare/README.md) | Shows which statements come out differently in a new version of Solidus |
 
 What this showed about Loom is told [there](https://github.com/ant2012/sdlc-loom-prototype/blob/main/docs/results.md).
 
@@ -99,6 +98,49 @@ All of them run in Docker, with their demo data or a few invented products, and 
 - Axelor takes 3 GB for itself. If Docker has less than 11 GB, start it next to OpenLMIS with `AXELOR_MEMORY=1400m`. The first start needs the most, because it adds the demo data. If Axelor stops afterwards, start it again: the data is there already.
 - OpenLMIS and Axelor are published for Intel processors only. So the first start builds images from their files for the processor of this computer. On an Apple computer, OpenLMIS then starts in about a minute and a half, and Axelor with its demo data in two minutes. Before, that took three and almost seven. The database, the gateway and other small parts of OpenLMIS still run as Intel programs.
 
+## Compare two versions
+
+Before the company takes a new version of a system, it wants to know which statements come out differently. A [program of Loom](https://github.com/ant2012/sdlc-loom-prototype/blob/main/loom/plugin/compare/README.md) runs the checks on both versions. In this folder, with Loom next to it:
+
+```sh
+node ../sdlc-loom-prototype/loom/plugin/compare/main.ts openlmis 3.19.2
+```
+
+| System | Folder | Its versions |
+| --- | --- | --- |
+| OpenLMIS | [openlmis](openlmis/project.json) | [Releases](https://github.com/OpenLMIS/openlmis-ref-distro/tags) of all services together |
+| Axelor | [axelor](axelor/project.json) | [Releases](https://hub.docker.com/r/axelor/aos-ce/tags) |
+| Solidus | [solidus/compare](solidus/compare/project.json) | Any commit of its [code](https://github.com/solidusio/solidus) |
+
+- For OpenLMIS and Axelor, it starts the old version twice and the new one once, each with new data. Stop your own first, because they use the same addresses.
+- `VERSION=3.19.2 openlmis/start.sh` starts another version to look at it yourself. Give the same `VERSION` to stop it.
+- The connectors do not run in this comparison. The checks in `connect` try them.
+
+Tried on 28 December 2026:
+
+| Versions | Result |
+| --- | --- |
+| Axelor 9.0.22 and 9.0.27 | All 42 statements are the same |
+| OpenLMIS 3.18.0 and 3.19.2 | Of 84 statements, 81 are the same and 3 came out differently |
+
+**OpenLMIS 3.19.2 has two changes that people would notice:**
+
+- A shipment with zero of everything is now accepted, and the order counts as shipped (SC-386 V5). Before, it was refused.
+- Long requests are much slower. Loom has no statement about this, and the comparison does not look at time. It showed up because `checks.ts` ran into its time limit. A request for Essential Meds has 1,003 products in the demo data of both versions:
+
+| Step, on the same computer | 3.18.0 | 3.19.2 |
+| --- | --- | --- |
+| Start the request | 5 to 10 seconds | 50 to 60 seconds |
+| Save it | 3 seconds | 194 seconds |
+| Submit it | 1 second | 190 seconds |
+| Authorize it | 1 second | 189 seconds |
+
+The time goes into writing the history of the request. The library for that, JaVers, went from 3.11.6 to 5.13.2, which is the likely cause. Requests with 13 products take less than two seconds a step in both versions.
+
+The other two differences are still as described. For SC-374 V13, another of two batches was counted. For SC-388 V11, one of two people who confirm at the same moment still gets an error, with another text.
+
+The checks take about 20 minutes longer on 3.19.2, so `openlmis/project.json` gives each of them 40 minutes.
+
 ## Check what Loom says
 
 The programs need Node 24.6 or later. Run `npm ci` first.
@@ -124,9 +166,8 @@ The programs need Node 24.6 or later. Run `npm ci` first.
 | `node connect/checks-beside.ts shopping` | Placing an order is the same beside the connection | Solidus, Axelor, Kafka |
 | `node connect/checks-beside.ts supplying` | Requests and orders are the same beside the connection | OpenLMIS, Kafka |
 | `npm test` | The connectors alone | Nothing |
-| `npm run test:compare` | The program that compares two versions | Docker |
 
-Each prints what it saw, and fails if a case is not as described. `checks-beside.ts` runs the other checks twice, with the connectors stopped and running, and compares what they saw. For syringes, set `CHECK_PRODUCT=EQPT-0002` for the checks of Axelor, `checks-shop.ts` and `checks-clinics.ts`. Run checks that use Axelor one after the other: together they change the same parts, and Axelor refuses one of them. Only the last two run in CI, because the systems are too large for it.
+Each prints what it saw, and fails if a case is not as described. `checks-beside.ts` runs the other checks twice, with the connectors stopped and running, and compares what they saw. For syringes, set `CHECK_PRODUCT=EQPT-0002` for the checks of Axelor, `checks-shop.ts` and `checks-clinics.ts`. Run checks that use Axelor one after the other: together they change the same parts, and Axelor refuses one of them. Only the last one runs in CI, because the systems are too large for it.
 
 ## What was seen, and with what
 

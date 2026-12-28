@@ -1,5 +1,6 @@
 # Axelor is published for Intel only, but it is Java. So this takes its files, and runs them with a Java that fits this computer.
-FROM --platform=linux/amd64 axelor/aos-ce:v9.0.27 AS published
+ARG VERSION
+FROM --platform=linux/amd64 axelor/aos-ce:v${VERSION} AS published
 FROM eclipse-temurin:21-jdk
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends curl fontconfig fonts-dejavu-core locales postgresql-client tzdata \
   && rm -rf /var/lib/apt/lists/* && locale-gen en_US.UTF-8 \
