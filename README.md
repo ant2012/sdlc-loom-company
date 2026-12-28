@@ -171,7 +171,11 @@ Each prints what it saw, and fails if a case is not as described. `checks-beside
 
 ## What was seen, and with what
 
-The systems do not sell these products. Something from their demo data stands in for them, such as a server from Axelor for the safety box. So in Loom, what was tried with such a stand-in counts as seen for safety boxes. It counts for syringes and cool bags only where the check ran for them too. The rest is still open.
+The company is invented, so **its production is played**. The systems that run for it in Docker count as its production, with invented data. What the checks see there is evidence from production in Loom. Where a check causes an error on purpose, or changes data or settings by hand, it counts as seen in a testing environment, and Loom says why. `npm test` tries the connectors with made-up systems. It helps whoever changes them, and is [no evidence](https://github.com/ant2012/sdlc-loom-prototype/blob/main/docs/model.md#evidence).
+
+The connection and the watch over the cool bags count as in use. The emails to clinics (PP-501) are built, but no clinic gets them yet.
+
+The systems do not sell these products. Something from their demo data stands in for them, such as a server from Axelor for the safety box. So in Loom, what was tried with such a product counts as seen for safety boxes. It counts for syringes and cool bags only where the check ran for them too. The rest is still open.
 
 The online shop was first described in full, for a prototype without this company. What the company does not use was taken out of the scenarios. The [reports](https://github.com/ant2012/sdlc-loom-prototype/blob/2e026184b770cf0a6d671085626d833a6d931091/docs/ingestion.md) are in the history.
 
