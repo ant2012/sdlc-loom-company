@@ -36,11 +36,12 @@ A few scenarios of the shop belong to two processes, so the numbers add up to mo
 **The online shop is kept simple**, and Loom describes only what the company uses of it:
 
 - One shop, one warehouse, one currency. Three products need no categories, and their pages are not described.
+- **Safety boxes and syringes can be ordered without stock**, because the factory makes them. Cool bags cannot.
 - No discounts, coupons, or store credit.
 - **No returns.** Nobody else may use supplies that were sent back. For faulty goods, staff refund the money.
 - Customers pay by card or check.
 
-The systems stay unchanged. A small connector of our own stands beside each of them.
+A small connector of our own stands beside each system. OpenLMIS and Axelor stay unchanged. The shop has one [addition of our own](solidus/ready.rb), which shows customers [when their order will be ready](connect/README.md#when-an-order-will-be-ready).
 
 ```mermaid
 flowchart LR
@@ -50,6 +51,7 @@ flowchart LR
   shop -- "Order placed, changed, or cancelled" --> making
   clinics -- "Request approved or closed" --> making
   making -- "Goods finished or taken back" --> shop
+  making -- "Planned days" --> shop
   making -- "Goods finished or taken back" --> clinics
 ```
 
@@ -106,7 +108,7 @@ Axelor plans each order as if it were the only one, also at night and at the wee
 - A place where people work, such as the packing table, counts as a machine too. Otherwise, Axelor plans neither hours nor waiting for it.
 - The steps of people take the time that is entered. For syringes, they took none.
 
-It is part of PP-491, so run it for the company only once that is agreed. All other checks of Axelor come out the same with it.
+PP-491 is agreed, so run it for each new Axelor of the company. All other checks of Axelor come out the same with it.
 
 ## Compare two versions
 
@@ -169,6 +171,7 @@ The programs need Node 24.6 or later. Run `npm ci` first.
 | `node solidus/checks-orders.ts` | Customers who look at their orders | Solidus |
 | `node solidus/checks-delivery.ts` | How the items of an order are planned into shipments | Solidus |
 | `node connect/checks-shop.ts` | Connection of the online shop | Solidus, Axelor, Kafka |
+| `node connect/checks-ready.ts` | When an order will be ready (PP-491), for safety boxes and syringes | Solidus, Axelor, Kafka, mail server |
 | `node connect/checks-clinics.ts` | Connection of the clinics | OpenLMIS, Axelor, Kafka |
 | `node connect/checks-cases.ts` | Rare cases of the connection, for safety boxes and syringes | Solidus, OpenLMIS, Axelor, Kafka |
 | `node connect/checks-back.ts` | Goods that are taken back, for safety boxes and syringes | Solidus, OpenLMIS, Axelor, Kafka |
@@ -186,7 +189,7 @@ Each prints what it saw, and fails if a case is not as described. `checks-beside
 
 The company is invented, so **its production is played**. The systems that run for it in Docker count as its production, with invented data. What the checks see there is evidence from production in Loom. Where a check causes an error on purpose, or changes data or settings by hand, it counts as seen in a testing environment, and Loom says why. `npm test` tries the connectors with made-up systems. It helps whoever changes them, and is [no evidence](https://github.com/ant2012/sdlc-loom-prototype/blob/main/docs/model.md#evidence).
 
-The connection and the watch over the cool bags count as in use. The emails to clinics (PP-501) are built, but no clinic gets them yet.
+The connection, the watch over the cool bags, and the days that orders show count as in use. The emails to clinics (PP-501) are built, but no clinic gets them yet.
 
 The systems do not sell these products. Something from their demo data stands in for them, such as a server from Axelor for the safety box. So in Loom, what was tried with such a product counts as seen for safety boxes. It counts for syringes and cool bags only where the check ran for them too. The rest is still open.
 
@@ -196,7 +199,7 @@ What Loom holds is only in its database, not in this repository.
 
 ## Examples
 
-So that every page of Loom has something to show, some of what it holds is made up, like the company. **Of this, only PP-480, PP-483, PP-490, and PP-501 were built and tried**, with the corrections PP-497 and PP-499:
+So that every page of Loom has something to show, some of what it holds is made up, like the company. **Of this, only PP-480, PP-483, PP-490, PP-491, and PP-501 were built and tried**, with the corrections PP-497 and PP-499:
 
 | To see | Look at |
 | --- | --- |

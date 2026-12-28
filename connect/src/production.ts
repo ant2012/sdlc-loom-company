@@ -1,7 +1,7 @@
 // Beside Axelor: plans and cancels production orders for what customers need, and tells which goods are finished.
 import { tell, type Connector } from './connector.ts'
 import type { Memory } from './memory.ts'
-import { isNeed, topics, type Customer, type Goods, type Need } from './messages.ts'
+import { isNeed, topics, type Customer, type Goods, type Need, type Plan } from './messages.ts'
 import { NoAnswer, Refused, StillFailing, ask, short } from './trouble.ts'
 
 export type ProductionOrder = {
@@ -10,7 +10,9 @@ export type ProductionOrder = {
   mark: string
   product: string
   quantity: number
-  state: 'draft' | 'planned' | 'started' | 'cancelled'
+  state: 'draft' | 'planned' | 'started' | 'finished' | 'cancelled'
+  /** Day on which it is planned to be finished. */
+  day?: string
   /** Cancelled by this connector, and not by a planner. */
   cancelledByUs: boolean
 }
@@ -21,11 +23,25 @@ export interface Factory {
   create(mark: string, product: string, quantity: number, reason: string, urgent: boolean): Promise<void>
   plan(id: number): Promise<void>
   cancel(id: number, reason: string): Promise<void>
+  /** Marks of production orders that changed since a moment, the oldest change first. */
+  changedSince(moment: string | undefined): Promise<{ id: number; mark: string; changed: string }[]>
   /** Goods with a mark that went into stock, or were taken back, since a moment. */
   finishedSince(moment: string | undefined): Promise<Finished[]>
 }
 
 const markOf = (need: Need) => `${need.from}/${need.number}/`
+
+/** One that the planner cancelled is not made any more, so nobody knows a day. One that this connector cancelled is not needed. */
+function daysOf(orders: ProductionOrder[]): Plan['days'] {
+  const days: Plan['days'] = {}
+  for (const { product, state, cancelledByUs, day } of orders) {
+    if (state === 'finished' || cancelledByUs) continue
+    const known = days[product]
+    const its = state === 'draft' || state === 'cancelled' || !day ? null : day
+    days[product] = known === null || its === null ? null : known === undefined || its > known ? its : known
+  }
+  return days
+}
 
 export function productionConnector(factory: Factory, memory: Memory): Connector {
   return {
@@ -39,6 +55,16 @@ export function productionConnector(factory: Factory, memory: Memory): Connector
         const goods: Goods = { id: f.id, for: { from, number }, product: f.product, quantity: f.quantity, made_in: f.order, ...(f.batch && { batch: f.batch }), at: f.changed }
         await tell(memory, publish, topics.goods, f.id, goods, f.quantity > 0)
         memory.set('seen', 'finished', f.changed)
+      }
+      // Only customers of the shop see a day (PP-491).
+      for (const { id, mark, changed } of await factory.changedSince(memory.get('seen', 'changed'))) {
+        if (memory.get('changed', String(id)) !== changed) {
+          const number = mark.split('/')[1]!
+          const plan: Plan = { for: { from: 'shop', number }, days: daysOf(await factory.ordersWithMark(`shop/${number}/`)), at: changed }
+          await tell(memory, publish, topics.plans, number, plan, Object.keys(plan.days).length > 0)
+          memory.set('changed', String(id), changed)
+        }
+        memory.set('seen', 'changed', changed)
       }
     },
 
@@ -89,7 +115,7 @@ const LINE = 'com.axelor.apps.stock.db.StockMoveLine'
 const BY_US = 'Cancelled by the connection. '
 // The highest and the usual priority of a production order.
 const [URGENT, NORMAL] = [4, 2]
-const states: Record<number, ProductionOrder['state']> = { 1: 'draft', 2: 'cancelled', 3: 'planned' }
+const states: Record<number, ProductionOrder['state']> = { 1: 'draft', 2: 'cancelled', 3: 'planned', 6: 'finished' }
 
 export class Axelor implements Factory {
   readonly #base: string
@@ -135,11 +161,18 @@ export class Axelor implements Factory {
   }
 
   async ordersWithMark(start: string) {
-    const list = await this.#find(ORDER, `self.importId like '${quoted(start)}%'`, ['importId', 'product.code', 'qty', 'statusSelect', 'cancelReasonStr'], ['id'])
+    const list = await this.#find(ORDER, `self.importId like '${quoted(start)}%'`, ['importId', 'product.code', 'qty', 'statusSelect', 'cancelReasonStr', 'plannedEndDateT'], ['id'])
     return list.map((o): ProductionOrder => ({
       id: o.id, mark: o.importId, product: o['product.code'], quantity: Number(o.qty), state: states[o.statusSelect] ?? 'started',
       cancelledByUs: o.statusSelect === 2 && String(o.cancelReasonStr ?? '').startsWith(BY_US),
+      ...(o.plannedEndDateT && { day: String(o.plannedEndDateT).slice(0, 10) }),
     }))
+  }
+
+  async changedSince(moment: string | undefined) {
+    const list = await this.#find(ORDER, ["self.importId like 'shop/%'", ...changedAfter('self.updatedOn', moment)].join(' and '), ['importId', 'updatedOn'], ['updatedOn', 'id'])
+    // One that was only just created has no change yet. It is planned in a moment.
+    return list.filter((o) => o.updatedOn).map((o) => ({ id: o.id as number, mark: o.importId as string, changed: o.updatedOn as string }))
   }
 
   async create(mark: string, code: string, quantity: number, reason: string, urgent: boolean) {
@@ -181,8 +214,7 @@ export class Axelor implements Factory {
     const list = await this.#find(LINE, [
       "(self.stockMove.manufOrder.importId like 'shop/%' or self.stockMove.manufOrder.importId like 'clinics/%')",
       'self.product = self.stockMove.manufOrder.product', '(self.stockMove.statusSelect = 3 or self.stockMove.statusSelect = 4 and self.stockMove.realDate is not null)',
-      // A day back: changes can become visible late, and Axelor compares in the time zone of its server.
-      ...(moment ? [`self.stockMove.updatedOn >= {ts '${new Date(Date.parse(moment) - 26 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ')}'}`] : []),
+      ...changedAfter('self.stockMove.updatedOn', moment),
     ].join(' and '), ['product.code', 'realQty', 'stockMove.statusSelect', 'stockMove.updatedOn', 'stockMove.manufOrder.importId', 'stockMove.manufOrder.manufOrderSeq', 'trackingNumber.trackingNumberSeq'], ['stockMove.updatedOn', 'id'])
     return list.map((l): Finished => ({
       id: String(l.id), mark: l['stockMove.manufOrder.importId'], product: l['product.code'], order: l['stockMove.manufOrder.manufOrderSeq'],
@@ -190,6 +222,10 @@ export class Axelor implements Factory {
     }))
   }
 }
+
+/** A day back: changes can become visible late, and Axelor compares in the time zone of its server. */
+const changedAfter = (field: string, moment: string | undefined) =>
+  moment ? [`${field} >= {ts '${new Date(Date.parse(moment) - 26 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ')}'}`] : []
 
 const quoted = (value: string) => {
   if (!/^[\w .:/-]+$/.test(value)) throw new Refused(`Not a number that can be looked up: ${value}`)

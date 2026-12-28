@@ -1,10 +1,10 @@
 # The connection between the systems
 
-What customers order in the [online shop](../README.md), or clinics request, is planned in production. What production finishes appears in the stock of the shop or the depot. The systems do not know of each other.
+What customers order in the [online shop](../README.md), or clinics request, is planned in production. What production finishes appears in the stock of the shop or the depot. An online order that waits for production [shows when it will be ready](#when-an-order-will-be-ready). The systems do not know of each other.
 
 Two small programs send emails: to the warehouse when [cool bags are running low](#cool-bags-are-running-low), and to a clinic that [gets less than it asked for](#a-clinic-gets-less-than-it-asked-for).
 
-It does what was agreed in Loom, in proposals PP-423, PP-432, PP-480, PP-497, and PP-490.
+It does what was agreed in Loom, in proposals PP-423, PP-432, PP-480, PP-497, PP-490, and PP-491.
 
 ```mermaid
 flowchart LR
@@ -22,6 +22,7 @@ flowchart LR
     orders[(online-orders)]
     requests[(clinic-requests)]
     goods[(finished-goods)]
+    days[(planned-days)]
   end
   shop <--> s
   clinics <--> c
@@ -30,6 +31,7 @@ flowchart LR
   c --> requests --> p
   p --> goods
   goods --> s
+  p --> days --> s
   goods --> c
 ```
 
@@ -68,6 +70,31 @@ npm run connect -- production retry R123456789  # Only this one
 ```
 
 Addresses and accounts are set by variables, and fit the demo data if left out. They are at the start of [main.ts](src/main.ts).
+
+## When an order will be ready
+
+A customer whose order waits for production sees the day on which the last missing product is planned to be finished. Agreed in PP-491.
+
+| When | The order says |
+| --- | --- |
+| Everything was in stock, the missing products are finished, or they were cancelled | Nothing about a day |
+| Production is not planned yet, or the planner cancelled it | The day is not known yet |
+| All missing products are planned | The day of the last one |
+| That day has passed | It is late, and the new day is not known yet |
+
+If the day gets later than the one shown before, the customer also gets an email. If it gets earlier, only the order shows it.
+
+- **The production connector tells the days, and the shop works out what to say** each time somebody looks. It has to, because a day can pass, or goods can arrive, without news from production. This part is [ready.rb](../solidus/ready.rb), our own addition to Solidus.
+- **What the customer reads is in the answer of the shop**, as `ready` of an order. The shop has no pages here.
+
+It needs four steps, in this order:
+
+1. Update the shop, then the shop connector, then the production connector. `MAIL_URL` names the mail server for the emails. An older production connector tells no days, and then the order says that the day is not known.
+2. Run `node axelor/planning.ts`, or the days [cannot be kept](../README.md#planned-dates-that-can-be-kept).
+3. Staff allow orders without stock for safety boxes and syringes ("Backorderable" at the stock of a product). Until then, the shop refuses such orders, and nobody sees a day. A new shop allows it from the start.
+4. Keep working hours and the times of the steps in Axelor up to date. The days are only as good as these.
+
+[checks-ready.ts](checks-ready.ts) does step 2 by itself, and stops if step 3 is missing.
 
 ## Cool bags are running low
 
@@ -123,6 +150,7 @@ Both email programs look once a minute. `CONNECT_EVERY_MS` changes that.
 | **Silence and refusal are different.** If a system does not answer, the connector waits. If it refuses, the message is set aside at once. If it fails at the same message eight times, too | A system that is down for an hour should lose nothing. One bad message should not stop all others |
 | **An urgent request says so in its message**, and a message that says nothing is not urgent | Messages from before this change stay valid, so nothing has to stop for the update. The production connector goes first: an older one would plan an urgent request like any other |
 | **A batch number is left out if there is none**, and a listener that does not know it can ignore it | The shop has no place for it. Goods from before this change, and products without batches, go on as they were |
+| **The email about a later day goes out before it is noted** | If the connector stops in between, the customer gets it twice. The other way round, never |
 | **Each connector remembers what it told** in a small SQLite file in `.data` | It tells only news, and knows after a restart where it was |
 
 How each receiver knows what is done already:
@@ -143,7 +171,7 @@ Axelor also keeps why a production order was cancelled. The connection writes it
 - **A batch is taken back only from itself.** If the depot has too few left of it, the message is set aside, even if other batches have enough.
 - **Made again, goods get a new number.** Axelor gives one each time a production order is planned.
 - **Merged production orders are not followed.** If a planner puts several together, the goods have to be added to the shop or the depot by hand.
-- **An urgent production order is marked, not moved.** It gets the highest priority, and the planner's list in Axelor shows it in red. The list is still sorted by number.
+- **An urgent production order is marked, not moved.** It gets the highest priority, and the planner's list in Axelor shows it in red. The list is still sorted by number, and it is planned after what is planned already, unless the planner moves it.
 - **Only new production orders become urgent.** Those planned before this change keep their priority.
 - **An online order is followed for 30 days** after it was placed. Later changes do not reach production.
 - **Messages are not signed, and Kafka has no login.** This is for trying it out on one computer.

@@ -79,7 +79,11 @@ for (const sku of products) {
   await pay(slow)
   await pay(quick)
   await setStock(sku, 1)
+  // Only a shop that sells no more than it has can run out.
   const seen = JSON.parse(staff(`
+    item = Spree::StockItem.joins(:variant).find_by!(spree_variants: { sku: '${sku}' })
+    more = item.backorderable
+    item.update!(backorderable: false)
     module Slow
       def authorize(*) = super.tap { $between&.call; $between = nil }
     end
@@ -95,6 +99,7 @@ for (const sku of products) {
     rescue => e
       answers[:slow] = e.class.name
     end
+    item.reload.update!(backorderable: more)
     puts answers.to_json`).split('\n').at(-1)!)
   const [half, whole] = [await order(slow), await order(quick)]
   const mails = emailed(quick, slow)

@@ -4,7 +4,7 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libsqli
 WORKDIR /shop
 COPY Gemfile ./
 RUN bundle config set --local jobs 4 && bundle install --quiet
-COPY shop.rb config.ru ./
+COPY shop.rb ready.rb config.ru ./
 ENV RAILS_ENV=test RAILS_LOG_TO_STDOUT=1
 EXPOSE 3000
 CMD ["bundle", "exec", "puma", "--port", "3000", "--threads", "1:1", "--silent"]

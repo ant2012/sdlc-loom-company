@@ -1,4 +1,4 @@
-// The three contracts between the systems. Each message holds what counts now, never a difference,
+// The four contracts between the systems. Each message holds what counts now, never a difference,
 // so it does no harm when one arrives twice or is skipped for a newer one.
 
 export type Customer = 'shop' | 'clinics'
@@ -30,9 +30,17 @@ export type Goods = {
   at: string
 }
 
+/** When production plans to finish what an online order needs. */
+export type Plan = {
+  for: { from: Customer; number: string }
+  /** The last planned day by product number, such as "2027-01-05". null: planned no more, or not yet. What is missing here is finished, or is not made for this order. */
+  days: Record<string, string | null>
+  at: string
+}
+
 /** A prefix keeps trials apart from each other. */
 const prefix = process.env.CONNECT_PREFIX ?? ''
-export const topics = { shop: `${prefix}online-orders`, clinics: `${prefix}clinic-requests`, goods: `${prefix}finished-goods` }
+export const topics = { shop: `${prefix}online-orders`, clinics: `${prefix}clinic-requests`, goods: `${prefix}finished-goods`, plans: `${prefix}planned-days` }
 
 const isText = (value: unknown) => typeof value === 'string' && value !== ''
 const isTime = (value: unknown) => isText(value) && !Number.isNaN(Date.parse(value as string))
@@ -47,3 +55,7 @@ export const isNeed = (m: any): m is Need =>
 export const isGoods = (m: any): m is Goods =>
   isText(m?.id) && isCustomer(m.for?.from) && isText(m.for.number) && isText(m.product) && isQuantity(m.quantity) && isText(m.made_in) && isTime(m.at) &&
   (m.batch === undefined || isText(m.batch))
+
+export const isPlan = (m: any): m is Plan =>
+  isCustomer(m?.for?.from) && isText(m.for.number) && isTime(m.at) && typeof m.days === 'object' && m.days !== null &&
+  Object.values(m.days).every((day) => day === null || (typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day)))
